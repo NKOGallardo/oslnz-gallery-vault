@@ -7,6 +7,16 @@ import { OslnzLogo } from "@/components/OslnzLogo";
 import bgFloral from "@/assets/bg-floral.jpeg.asset.json";
 
 export const Route = createFileRoute("/")({
+  head: () => ({
+    meta: [
+      { title: "OSLNZ — Private Photography Galleries" },
+      { name: "description", content: "Enter your PIN to open a private OSLNZ photography gallery." },
+      { property: "og:title", content: "OSLNZ — Private Photography Galleries" },
+      { property: "og:description", content: "Enter your PIN to open a private OSLNZ photography gallery." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
   component: PinEntry,
 });
 

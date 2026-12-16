@@ -82,7 +82,7 @@ export const getGalleryByToken = createServerFn({ method: "POST" })
 
     const { data: images, count } = await supabaseAdmin
       .from("gallery_images")
-      .select("id, storage_path, original_filename", { count: "exact" })
+      .select("id, storage_path, preview_storage_path, original_filename", { count: "exact" })
       .eq("gallery_id", gallery.id)
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: true })
@@ -91,7 +91,10 @@ export const getGalleryByToken = createServerFn({ method: "POST" })
 
     const rows = images ?? [];
     const signed = rows.length
-      ? (await supabaseAdmin.storage.from("gallery-images").createSignedUrls(rows.map((i) => i.storage_path), SIGNED_URL_TTL)).data ?? []
+      ? (await supabaseAdmin.storage.from("gallery-images").createSignedUrls(
+          rows.map((image) => image.preview_storage_path ?? image.storage_path),
+          SIGNED_URL_TTL,
+        )).data ?? []
       : [];
     const photos = rows.map((img, idx) => ({
       id: img.id,

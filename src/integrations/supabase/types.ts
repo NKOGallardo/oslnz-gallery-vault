@@ -69,6 +69,7 @@ export type Database = {
           gallery_id: string
           id: string
           original_filename: string
+          preview_storage_path: string | null
           size_bytes: number
           sort_order: number
           storage_path: string
@@ -80,6 +81,7 @@ export type Database = {
           gallery_id: string
           id?: string
           original_filename: string
+          preview_storage_path?: string | null
           size_bytes?: number
           sort_order?: number
           storage_path: string
@@ -90,6 +92,7 @@ export type Database = {
           gallery_id?: string
           id?: string
           original_filename?: string
+          preview_storage_path?: string | null
           size_bytes?: number
           sort_order?: number
           storage_path?: string

@@ -1,0 +1,1 @@
+ALTER TABLE public.gallery_images ADD COLUMN preview_storage_path text;

@@ -248,10 +248,13 @@ export const deleteGallery = createServerFn({ method: "POST" })
     // Fetch storage paths so we can clean them up
     const { data: imgs } = await supabaseAdmin
       .from("gallery_images")
-      .select("storage_path")
+      .select("storage_path, preview_storage_path")
       .eq("gallery_id", data.id);
     if (imgs?.length) {
-      await supabaseAdmin.storage.from("gallery-images").remove(imgs.map((i) => i.storage_path));
+      const paths = imgs.flatMap((image) =>
+        image.preview_storage_path ? [image.storage_path, image.preview_storage_path] : [image.storage_path],
+      );
+      await supabaseAdmin.storage.from("gallery-images").remove(paths);
     }
     await supabaseAdmin
       .from("galleries")
@@ -305,7 +308,7 @@ export const duplicateGallery = createServerFn({ method: "POST" })
 
     const { data: imgs } = await supabaseAdmin
       .from("gallery_images")
-      .select("storage_path, original_filename, sort_order, size_bytes")
+      .select("storage_path, preview_storage_path, original_filename, sort_order, size_bytes")
       .eq("gallery_id", data.id)
       .order("sort_order");
     if (imgs?.length) {
@@ -313,6 +316,7 @@ export const duplicateGallery = createServerFn({ method: "POST" })
         imgs.map((i) => ({
           gallery_id: newGal.id,
           storage_path: i.storage_path,
+          preview_storage_path: i.preview_storage_path,
           original_filename: i.original_filename,
           sort_order: i.sort_order,
           size_bytes: i.size_bytes,
@@ -340,10 +344,10 @@ export const getGalleryForManage = createServerFn({ method: "POST" })
     if (!gallery) return { ok: false as const };
     const { data: images } = await supabaseAdmin
       .from("gallery_images")
-      .select("id, storage_path, original_filename, sort_order, size_bytes")
+      .select("id, storage_path, preview_storage_path, original_filename, sort_order, size_bytes")
       .eq("gallery_id", gallery.id)
       .order("sort_order");
-    const paths = (images ?? []).map((i) => i.storage_path);
+    const paths = (images ?? []).map((image) => image.preview_storage_path ?? image.storage_path);
     const signed = paths.length
       ? (await supabaseAdmin.storage.from("gallery-images").createSignedUrls(paths, 60 * 60 * 2)).data ?? []
       : [];
@@ -390,12 +394,20 @@ export const requestUploadUrl = createServerFn({ method: "POST" })
   });
 
 export const registerUploadedImage = createServerFn({ method: "POST" })
-  .inputValidator((d: { secret: string; galleryId: string; path: string; filename: string; size: number }) =>
+  .inputValidator((d: {
+    secret: string;
+    galleryId: string;
+    path: string;
+    previewPath?: string;
+    filename: string;
+    size: number;
+  }) =>
     z
       .object({
         secret: z.string(),
         galleryId: z.string().uuid(),
         path: z.string().min(1),
+        previewPath: z.string().min(1).optional(),
         filename: z.string().min(1),
         size: z.number().int().nonnegative(),
       })
@@ -419,6 +431,7 @@ export const registerUploadedImage = createServerFn({ method: "POST" })
     const { error } = await supabaseAdmin.from("gallery_images").insert({
       gallery_id: data.galleryId,
       storage_path: data.path,
+      preview_storage_path: data.previewPath ?? null,
       original_filename: data.filename,
       size_bytes: data.size,
       sort_order: count ?? 0,
@@ -438,13 +451,14 @@ export const deleteImage = createServerFn({ method: "POST" })
     if (!r) return { ok: false as const };
     const { data: img } = await supabaseAdmin
       .from("gallery_images")
-      .select("id, storage_path, gallery_id, galleries!inner(photographer_id)")
+      .select("id, storage_path, preview_storage_path, gallery_id, galleries!inner(photographer_id)")
       .eq("id", data.imageId)
       .maybeSingle();
     const owner = (img as unknown as { galleries?: { photographer_id?: string } } | null)?.galleries
       ?.photographer_id;
     if (!img || owner !== r.photographer.id) return { ok: false as const };
-    await supabaseAdmin.storage.from("gallery-images").remove([img.storage_path]);
+    const paths = img.preview_storage_path ? [img.storage_path, img.preview_storage_path] : [img.storage_path];
+    await supabaseAdmin.storage.from("gallery-images").remove(paths);
     await supabaseAdmin.from("gallery_images").delete().eq("id", data.imageId);
     return { ok: true as const };
   });

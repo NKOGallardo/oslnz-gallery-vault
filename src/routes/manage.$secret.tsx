@@ -21,7 +21,12 @@ import bgFloral from "@/assets/bg-floral.jpeg.asset.json";
 export const Route = createFileRoute("/manage/$secret")({
   head: () => ({
     meta: [
-      { title: "OSLNZ — Manage" },
+      { title: "OSLNZ Photographer Dashboard" },
+      { name: "description", content: "Private management for OSLNZ photographer galleries." },
+      { property: "og:title", content: "OSLNZ Photographer Dashboard" },
+      { property: "og:description", content: "Private management for OSLNZ photographer galleries." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex,nofollow" },
     ],
   }),
@@ -513,6 +518,32 @@ function GalleryManageView({
   const [uploading, setUploading] = useState<{ done: number; total: number } | null>(null);
   const [dragOver, setDragOver] = useState(false);
 
+  async function createCompressedPreview(file: File): Promise<File> {
+    const bitmap = await createImageBitmap(file);
+    try {
+      const maxEdge = 1600;
+      const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Could not prepare image preview");
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob((result) => {
+          if (result) resolve(result);
+          else reject(new Error("Could not compress image preview"));
+        }, "image/webp", 0.8);
+      });
+      const mimeType = blob.type || "image/jpeg";
+      const extension = mimeType === "image/webp" ? "webp" : mimeType === "image/png" ? "png" : "jpg";
+      const baseName = file.name.replace(/\.[^.]+$/, "");
+      return new File([blob], `${baseName}-preview.${extension}`, { type: mimeType });
+    } finally {
+      bitmap.close();
+    }
+  }
+
   async function uploadFiles(files: File[]) {
     const valid = files.filter((f) => /image\/(jpeg|png|webp)/i.test(f.type));
     if (valid.length === 0) return;
@@ -521,25 +552,45 @@ function GalleryManageView({
     let failed = 0;
     let next = 0;
     async function uploadOne(f: File) {
-      const req = await request({
-        data: { secret, galleryId, filename: f.name, contentType: f.type },
+      const preview = await createCompressedPreview(f);
+      const [originalUpload, previewUpload] = await Promise.all([
+        request({ data: { secret, galleryId, filename: f.name, contentType: f.type } }),
+        request({ data: { secret, galleryId, filename: preview.name, contentType: preview.type } }),
+      ]);
+      if (!originalUpload.ok) throw new Error(originalUpload.error);
+      if (!previewUpload.ok) throw new Error(previewUpload.error);
+      const [originalResult, previewResult] = await Promise.all([
+        fetch(originalUpload.signedUrl, {
+          method: "PUT",
+          headers: { "content-type": f.type },
+          body: f,
+        }),
+        fetch(previewUpload.signedUrl, {
+          method: "PUT",
+          headers: { "content-type": preview.type },
+          body: preview,
+        }),
+      ]);
+      if (!originalResult.ok || !previewResult.ok) throw new Error("Upload failed");
+      const registered = await register({
+        data: {
+          secret,
+          galleryId,
+          path: originalUpload.path,
+          previewPath: previewUpload.path,
+          filename: f.name,
+          size: f.size,
+        },
       });
-      if (!req.ok) throw new Error(req.error);
-      const res = await fetch(req.signedUrl, {
-        method: "PUT",
-        headers: { "content-type": f.type },
-        body: f,
-      });
-      if (!res.ok) throw new Error("Upload failed");
-      await register({
-        data: { secret, galleryId, path: req.path, filename: f.name, size: f.size },
-      });
+      if (!registered.ok) throw new Error(registered.error ?? "Could not save uploaded photo");
     }
     // Upload several photos at the same time instead of one by one.
     const CONCURRENCY = 5;
     async function worker() {
       while (next < valid.length) {
-        const f = valid[next++]!;
+        const f = valid[next];
+        next += 1;
+        if (!f) return;
         try {
           await uploadOne(f);
         } catch {

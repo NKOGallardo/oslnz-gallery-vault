@@ -10,3 +10,4 @@
 <!-- LOVABLE:END -->
 
 - Client gallery rendering uses five-image batches and removes only consecutively passed top images; this keeps large galleries responsive while preserving original indexes for lightbox and downloads.
+- Store each uploaded original separately from its compressed preview; gallery/admin displays prefer the preview with an original fallback, while individual and ZIP downloads always use originals.

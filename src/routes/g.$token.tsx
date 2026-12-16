@@ -10,7 +10,12 @@ import bgBronze from "@/assets/bg-bronze.jpeg.asset.json";
 export const Route = createFileRoute("/g/$token")({
   head: () => ({
     meta: [
-      { title: "Your Gallery — OSLNZ" },
+      { title: "Private Client Photo Gallery — OSLNZ" },
+      { name: "description", content: "View and download the photos in your private OSLNZ client gallery." },
+      { property: "og:title", content: "Private Client Photo Gallery — OSLNZ" },
+      { property: "og:description", content: "View and download the photos in your private OSLNZ client gallery." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex,nofollow" },
     ],
   }),
@@ -314,7 +319,7 @@ function Lightbox({
       <div className="lightbox__bar">
         <span>{index + 1} / {total}</span>
         <div className="row">
-          <button onClick={onDownload}>Download</button>
+          <button onClick={onDownload}>Download High Quality</button>
           <button onClick={onClose}>Close ✕</button>
         </div>
       </div>

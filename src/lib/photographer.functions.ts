@@ -245,22 +245,35 @@ export const deleteGallery = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const r = await resolvePhotographerOrBootstrap(data.secret);
     if (!r) return { ok: false as const };
-    // Fetch storage paths so we can clean them up
+    // Keep storage objects that are still referenced by a duplicated gallery.
     const { data: imgs } = await supabaseAdmin
       .from("gallery_images")
       .select("storage_path, preview_storage_path")
       .eq("gallery_id", data.id);
-    if (imgs?.length) {
-      const paths = imgs.flatMap((image) =>
-        image.preview_storage_path ? [image.storage_path, image.preview_storage_path] : [image.storage_path],
-      );
-      await supabaseAdmin.storage.from("gallery-images").remove(paths);
-    }
-    await supabaseAdmin
+    const candidatePaths = [...new Set((imgs ?? []).flatMap((image) =>
+      image.preview_storage_path ? [image.storage_path, image.preview_storage_path] : [image.storage_path],
+    ))];
+    const { error: deleteError } = await supabaseAdmin
       .from("galleries")
       .delete()
       .eq("id", data.id)
       .eq("photographer_id", r.photographer.id);
+    if (deleteError) return { ok: false as const, error: deleteError.message };
+    if (candidatePaths.length) {
+      const [{ data: referencedOriginals }, { data: referencedPreviews }] = await Promise.all([
+        supabaseAdmin.from("gallery_images").select("storage_path").in("storage_path", candidatePaths),
+        supabaseAdmin
+          .from("gallery_images")
+          .select("preview_storage_path")
+          .in("preview_storage_path", candidatePaths),
+      ]);
+      const stillUsed = new Set([
+        ...(referencedOriginals ?? []).map((image) => image.storage_path),
+        ...(referencedPreviews ?? []).flatMap((image) => image.preview_storage_path ?? []),
+      ]);
+      const unused = candidatePaths.filter((path) => !stillUsed.has(path));
+      if (unused.length) await supabaseAdmin.storage.from("gallery-images").remove(unused);
+    }
     return { ok: true as const };
   });
 
@@ -458,8 +471,18 @@ export const deleteImage = createServerFn({ method: "POST" })
       ?.photographer_id;
     if (!img || owner !== r.photographer.id) return { ok: false as const };
     const paths = img.preview_storage_path ? [img.storage_path, img.preview_storage_path] : [img.storage_path];
-    await supabaseAdmin.storage.from("gallery-images").remove(paths);
-    await supabaseAdmin.from("gallery_images").delete().eq("id", data.imageId);
+    const { error: deleteError } = await supabaseAdmin.from("gallery_images").delete().eq("id", data.imageId);
+    if (deleteError) return { ok: false as const, error: deleteError.message };
+    const [{ data: referencedOriginals }, { data: referencedPreviews }] = await Promise.all([
+      supabaseAdmin.from("gallery_images").select("storage_path").in("storage_path", paths),
+      supabaseAdmin.from("gallery_images").select("preview_storage_path").in("preview_storage_path", paths),
+    ]);
+    const stillUsed = new Set([
+      ...(referencedOriginals ?? []).map((image) => image.storage_path),
+      ...(referencedPreviews ?? []).flatMap((image) => image.preview_storage_path ?? []),
+    ]);
+    const unused = paths.filter((path) => !stillUsed.has(path));
+    if (unused.length) await supabaseAdmin.storage.from("gallery-images").remove(unused);
     return { ok: true as const };
   });
 

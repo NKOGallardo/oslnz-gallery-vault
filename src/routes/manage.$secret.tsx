@@ -3,6 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { OslnzLogo } from "@/components/OslnzLogo";
+import { BlurImage } from "@/components/BlurImage";
 import {
   getDashboardStats,
   rotateSecret,
@@ -585,7 +586,7 @@ function GalleryManageView({
       if (!registered.ok) throw new Error(registered.error ?? "Could not save uploaded photo");
     }
     // Upload several photos at the same time instead of one by one.
-    const CONCURRENCY = 5;
+    const CONCURRENCY = 2;
     async function worker() {
       while (next < valid.length) {
         const f = valid[next];
@@ -663,6 +664,7 @@ function GalleryManageView({
       >
         <p className="dropzone__title">Drag &amp; drop images</p>
         <p className="dropzone__hint">JPEG, PNG, or WEBP</p>
+        <p className="dropzone__hint">High-resolution originals are kept for downloads; compressed previews load faster.</p>
         <label className="dropzone__picker">
           Choose files
           <input
@@ -683,11 +685,7 @@ function GalleryManageView({
         {data.images.map((img) => (
           <div key={img.id} className="thumb">
             {img.url && (
-              <img
-                src={img.url}
-                alt={img.original_filename}
-                loading="lazy"
-              />
+              <BlurImage src={img.url} alt={img.original_filename} />
             )}
             <button
               onClick={async () => {
